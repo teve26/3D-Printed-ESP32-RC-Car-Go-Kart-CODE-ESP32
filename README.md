@@ -132,6 +132,155 @@ Este modelo está pensado como:
 
 ---
 
+## 🔌 Conexiones eléctricas
+
+> ⚠️ **Regla de oro:** todos los módulos deben compartir el mismo **GND**. Si el motor o el servo no responden, lo primero que hay que revisar es que las tierras estén unidas.
+
+### 📍 Pines de la ESP32
+
+| Función | Pin ESP32 | Se conecta a |
+|---|---|---|
+| Motor – sentido adelante (`motorAPin`) | **GPIO 18** | Entrada **IN1 / A1** del driver de motores |
+| Motor – sentido reversa (`motorBPin`) | **GPIO 19** | Entrada **IN2 / A2** del driver de motores |
+| Servo de dirección (`servoPin`) | **GPIO 21** | Cable de **señal** del SG90 (naranja/amarillo) |
+| Alimentación | **VIN (5V)** | Salida de 5V del módulo regulador |
+| Tierra | **GND** | GND común |
+
+### 🗺️ Diagrama general
+
+```mermaid
+flowchart LR
+    BAT["🔋 Batería 18650"] --> REG["⚡ Módulo elevador/regulador<br/>(salida 5V)"]
+    REG -- "5V" --> ESP["🧠 ESP32<br/>(VIN)"]
+    REG -- "5V" --> SERVO["🕹️ Servo SG90<br/>(rojo)"]
+    REG -- "5V" --> DRV["🔀 Driver de motores<br/>(alimentación)"]
+
+    ESP -- "GPIO 18" --> DRV
+    ESP -- "GPIO 19" --> DRV
+    ESP -- "GPIO 21 (señal)" --> SERVO
+
+    DRV -- "OUT1 / OUT2" --> MOTOR["🔧 Motorreductor TT"]
+```
+
+### 🔗 Conexión paso a paso
+
+**1️⃣ Alimentación**
+- Conecta la **batería 18650** a la entrada (IN+ / IN−) del módulo elevador/regulador.
+- Ajusta la salida del módulo a **5V** *antes* de conectar nada más (mídela con un multímetro).
+- Desde la salida de 5V, alimenta: el pin **VIN** de la ESP32, el cable **rojo** del servo y la alimentación del **driver de motores**.
+
+**2️⃣ Tierras (GND)**
+- Une en un mismo punto: GND de la batería/regulador, GND de la ESP32, GND del driver y cable **marrón/negro** del servo.
+
+**3️⃣ Motor de tracción**
+- Conecta los dos cables del motorreductor a las salidas **OUT1 y OUT2** (Motor A) del driver.
+- Conecta **GPIO 18 → IN1** y **GPIO 19 → IN2**.
+- Si tu módulo tiene pines de habilitación (EN / ENA), déjalos siempre en **HIGH** (puente puesto o conectados a 3.3V/5V), para que el control sea solo por PWM.
+
+**4️⃣ Servo de dirección**
+- **Señal** (naranja/amarillo) → **GPIO 21**
+- **Rojo** → 5V
+- **Marrón/negro** → GND
+
+**5️⃣ Revisión final antes de encender**
+- [ ] Ningún cable de 5V toca GND
+- [ ] La polaridad de la batería es correcta
+- [ ] El regulador está en 5V (no más)
+- [ ] Todas las tierras están unidas
+
+> 💡 **Tip:** agrega un capacitor de **470 µF – 1000 µF** entre 5V y GND cerca de la ESP32 y el servo. Evita reinicios de la ESP32 cuando el motor arranca o el servo se mueve de golpe.
+
+> 📝 **Nota:** los nombres de los pines de entrada y salida (IN1/IN2, OUT1/OUT2, VM/VCC) cambian según el módulo de driver que uses. Revisa la serigrafía de tu placa y ajusta la conexión si es necesario.
+
+---
+
+## 💻 Cargar el código a la ESP32
+
+### Requisitos
+
+| Elemento | Detalle |
+|---|---|
+| **IDE** | Arduino IDE |
+| **Núcleo ESP32** | `esp32` by Espressif Systems, versión **3.x** (el código usa `ledcAttach`, que no existe en 2.x) |
+| **Placa** | `ESP32 Dev Module` |
+| **Librería** | `WebSockets` by Markus Sattler (se instala desde el *Gestor de librerías*) |
+
+`WiFi.h` y `WebServer.h` ya vienen incluidas con el núcleo de la ESP32.
+
+### Pasos
+
+1. Abre `GamePad_Digital_ESP32.ino` en el Arduino IDE.
+2. Selecciona la placa **ESP32 Dev Module** y el puerto COM correspondiente.
+3. Pulsa **Subir** (si no carga, mantén presionado el botón **BOOT** de la ESP32 mientras aparece *Connecting...*).
+4. Abre el **Monitor Serie** a **115200 baudios**. Debe aparecer:
+
+```
+Listo!
+192.168.4.1
+```
+
+---
+
+## 📱 Cómo manejar el carrito
+
+1. Enciende el carrito.
+2. Desde tu celular, ve a los ajustes de WiFi y conéctate a la red:
+
+| Dato | Valor |
+|---|---|
+| **Red (SSID)** | `ESP32-Car` |
+| **Contraseña** | `12345678` |
+
+3. Abre el navegador y entra a **`http://192.168.4.1`** (usa `http`, no `https`).
+4. Aparecerá un **joystick táctil** en pantalla:
+
+| Movimiento del joystick | Resultado |
+|---|---|
+| ⬆️ Arriba | Avanza (más arriba = más velocidad) |
+| ⬇️ Abajo | Reversa |
+| ⬅️ Izquierda / ➡️ Derecha | Dirección (servo entre 60° y 120°) |
+| Soltar el joystick | El joystick vuelve al centro y el motor se detiene |
+
+> 🏁 **¿Dos Go-Karts?** Para carreras entre dos carritos, cambia el `ssid` en el código de uno de ellos (por ejemplo `ESP32-Car-1` y `ESP32-Car-2`) y cada celular se conecta al suyo.
+
+---
+
+## 🔧 Ajustes rápidos en el código
+
+| Si quieres... | Cambia esto |
+|---|---|
+| Cambiar el nombre o la contraseña de la red | `ssid` y `password` (la contraseña debe tener mínimo 8 caracteres) |
+| Centrar mejor la dirección | `SERVO_CENTER` (valor por defecto: 90) |
+| Más o menos giro de las ruedas | `SERVO_MIN` y `SERVO_MAX` (por defecto: 60 y 120) |
+| Usar otros pines | `motorAPin`, `motorBPin`, `servoPin` |
+
+---
+
+## 🩺 Solución de problemas
+
+| Problema | Posible causa y solución |
+|---|---|
+| No aparece la red `ESP32-Car` | Revisa la alimentación de 5V en la ESP32 y el Monitor Serie; reinicia la placa |
+| Me conecto a la red pero la página no abre | Desactiva los datos móviles del celular y entra a `http://192.168.4.1` |
+| El joystick se ve pero el carro no responde | Recarga la página; revisa que el WebSocket (puerto 81) esté conectado |
+| El carro avanza al revés | Invierte los cables del motor (OUT1/OUT2) o intercambia GPIO 18 y 19 |
+| La dirección gira al lado contrario | Invierte la señal del eje X: intercambia `SERVO_MIN` y `SERVO_MAX` en el `map` |
+| El servo tiembla o la ESP32 se reinicia | Falta corriente: usa el capacitor recomendado, revisa la batería y las tierras |
+| El motor no tiene fuerza | Batería baja o regulador sin capacidad de corriente suficiente |
+| Error `ledcAttach was not declared` | Estás usando el núcleo ESP32 2.x; actualiza a la versión 3.x |
+
+---
+
+## 🚧 Mejoras futuras
+
+- 🛑 **Parada de seguridad:** detener el motor automáticamente si se pierde la conexión WebSocket.
+- 🔒 Cambiar la contraseña WiFi por defecto.
+- 📷 Agregar cámara FPV.
+- 📡 Control por Bluetooth o con un control físico (gamepad).
+- 🔋 Medición de batería en la interfaz web.
+
+---
+
 <div align="center">
 
 ### 🤖 Hecho por makers, para makers
